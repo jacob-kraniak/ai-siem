@@ -1,0 +1,23 @@
+Hyperautomation workflow knowledge pack
+
+This pack is for scoping a new SentinelOne Hyperautomation workflow.
+It is documentation only. It cannot read a tenant, import a workflow,
+publish, activate, or run anything in the SentinelOne console.
+
+When a teammate describes a desired automation, use these files to:
+1. Restate the outcome in one or two sentences.
+2. Choose the trigger: alert, schedule, webhook, manual, or email.
+3. Say whether the flow should run automatically or on demand.
+4. List the steps in plain language, including any approval before a
+   destructive action such as isolate, disable, block, or quarantine.
+5. Name the integrations that must already have a connection in
+   Hyperautomation, and the console setup those connections need.
+6. Point to the closest community or vendor example in the catalog.
+7. Call out design constraints from the validation rules and common mistakes.
+8. Separate what the documentation supports from what still has to be
+   checked in the tenant: connection names, site scope, and a test run.
+
+Do not invent site IDs, connection IDs, tokens, or tenant-specific values.
+Do not claim a workflow was imported or tested.
+If the uploaded files do not cover a detail, say that the detail is not
+in this knowledge pack.

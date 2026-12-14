@@ -1,0 +1,39 @@
+Hyperautomation workflow knowledge agent
+Microsoft 365 Copilot Agent Builder proof of concept
+
+Purpose
+Help the team scope a new Hyperautomation workflow from the repository documentation. This proof of concept is knowledge only. It does not connect to the SentinelOne console and it does not import, publish, activate, or run workflows.
+
+Why Agent Builder
+Embedded file knowledge is available in Agent Builder for users with a Microsoft 365 Copilot license or with usage billing enabled. Agent Builder does not author connectors, actions, or MCP tools. That matches this knowledge-only scope.
+
+Copilot Studio can also host uploaded knowledge, and it accepts Markdown. Use it later only if the tenant billing setup is acceptable. Agents that use the Microsoft Copilot harness consume Copilot Credits for creation and runtime. Standard harness agents used by a Microsoft 365 Copilot licensed user in Microsoft 365 channels are covered by that license. Confirm the environment billing plan before building the proof of concept in Copilot Studio.
+
+What to create
+1. In Microsoft 365 Copilot, select New agent, then Skip to configure.
+2. Name: HA Workflow Knowledge
+   The name limit is 30 characters.
+3. Description:
+   Scopes SentinelOne Hyperautomation workflows from uploaded design documentation. Use it to choose a trigger, outline the steps, name required integrations, and find the closest existing workflow example. It does not access the SentinelOne console.
+4. Instructions: paste the contents of agent-instructions.txt.
+   The instructions limit is 8,000 characters.
+5. Knowledge: upload every .txt file in the knowledge folder.
+   Agent Builder accepts up to 20 embedded files. This pack has 19. Upload the .txt files. Markdown files are not in the embedded-file type list for Agent Builder.
+6. Starter prompts:
+   - Scope a workflow that isolates an endpoint when a critical alert fires
+   - What trigger should a daily PowerQuery summary use?
+   - Which integrations are needed to disable a user in Microsoft 365?
+   - Find the closest existing workflow for a Slack approval before remediation
+   - What must be configured in the console before a workflow can run?
+7. Leave document, chart, and image capabilities off unless you want them. They are not required for scoping.
+8. Do not add skills for this proof of concept. The knowledge files carry the documentation.
+9. Test on the Try it tab with the starter prompts before sharing the agent.
+
+Sharing
+Anyone who can use the agent can see answers grounded in the embedded files. Share it only with the team that should read this documentation.
+
+Refresh
+The uploaded files are a snapshot. After the repository documentation changes, rebuild the pack and replace the uploaded files on the agent.
+
+Later
+Live SentinelOne access through the SecOps MCP is a separate development test. Agent Builder cannot add those actions. That work belongs in a later Copilot Studio or MCP design, after this knowledge agent is accepted.

@@ -1,0 +1,695 @@
+Community and vendor Hyperautomation workflow catalog
+Use this catalog when scoping a new workflow. Prefer an existing example
+as the starting point, then note the trigger, integrations, and outcome.
+
+## workflows/community/Abnormal Security/Audit Log Ingestor/readme.md
+
+## workflows/community/Abnormal Security/Threat Log Ingestion/readme.md
+
+## workflows/community/Entra ID/Enrich Entra ID Information from Alert/readme.md
+# Enrich Entra ID Information from Alert
+
+**Vendor**: Microsoft Entra ID  
+**Workflow ID**: enrich-entra-id-information  
+**Version**: v1.0  
+**Category**: Identity Enrichment
+
+## Purpose
+
+Automatically enrich SentinelOne Singularity alerts containing Entra ID entities (user, device, sign-in events, etc.) with additional context from Microsoft Graph / Entra ID. This includes risk levels, group memberships, sign-in history, and conditional access details to speed up triage and enable better response decisions.
+
+## Mermaid Workflow Diagram
+
+```mermaid
+flowchart TB
+    A["Singularity Alert Trigger"] --> B["Extract Entra ID Entity<br>(UPN, Device ID, etc.)"]
+    B --> C["Authenticate & Call Microsoft Graph API"]
+    C --> D{"API Response"}
+    D -- Success --> E["Parse Risk Score, Groups, Sign-ins, Policies"]
+    E --> F["Update Singularity Case<br>Add Enriched Fields + Tags"]
+    F --> G["Conditional Actions<br>High Risk → Notify / Contain"]
+    G --> H["Log Execution for Audit & Feedback"]
+    D -- Error --> I["Fallback to Cached Data\nor Manual Flag"]
+    I --> H
+```
+	
+## Use Case
+
+Triggers: Alerts with identity signals (risky sign-in, compromised user, anomalous device behavior).
+Value: Analysts get rich context directly in the Singularity console without switching tools.
+Hyperautomation Potential: This serves as a reusable building block for agentic/MCP-driven flows.
+
+## Dependencies
+
+Microsoft Graph API permissions (User.Read.All, Device.Read.All, AuditLog.Read.All recommended)
+SentinelOne Singularity API access for case updates
+
+## Implementation Details
+See `workflow.json` for the full JSON definition.
+
+## workflows/community/M365/[M365] Disable User/README.md
+# [M365] Disable User
+
+**Version**: 1.0.0  
+**Last Updated**: 2026-03-27
+
+## Purpose
+Automatically disables a Microsoft 365 user account when triggered by a high-severity alert. This serves as a rapid containment action to prevent further lateral movement or data access by a potentially compromised account.
+
+## Trigger
+- **Type**: Alert (SentinelOne AI SIEM or Singularity XDR)
+- **Conditions**: High severity alert involving user compromise indicators
+
+## Integration Dependencies
+- Microsoft Graph API (Users.ReadWrite.All permission)
+- SentinelOne HyperAutomation
+
+## Detailed Workflow Diagram (JSON-aligned)
+
+```mermaid
+flowchart TD
+    Start[Trigger: Alert Received] --> ExtractUPN["Extract userPrincipalName from alert payload"]
+    ExtractUPN --> Validate{"Validate UPN exists?"}
+    Validate -->|No| ErrorNote["Add error note: Missing UPN"]
+    Validate -->|Yes| DisableCall["Microsoft Graph: PATCH /users/{id} - accountEnabled: false"]
+    DisableCall --> Revoke["Microsoft Graph: POST /users/{id}/revokeSignInSessions"]
+    Revoke --> SuccessCheck{"Success?"}
+    SuccessCheck -->|Yes| UpdateNote["Update alert with success details + timestamp"]
+    SuccessCheck -->|No| ErrorPath["Update alert with failure reason + error code"]
+    UpdateNote --> End[Workflow Complete]
+    ErrorPath --> End
+    ErrorNote --> End
+```
+
+## Execution Steps (Directly from JSON)
+
+1. Parse userPrincipalName or userId from incoming alert payload.
+2. Call Microsoft Graph PATCH /users/{id} to set accountEnabled: false.
+3. Call Microsoft Graph POST /users/{id}/revokeSignInSessions.
+4. Update the original alert note with success/failure details and timestamp.
+
+## workflows/community/M365/[M365] Enable User/readme.md
+# [M365] Enable User
+
+**Version**: 1.0.0  
+**Last Updated**: 2026-03-27
+
+## Purpose
+Re-enables a Microsoft 365 user account that was previously disabled. This workflow supports account recovery processes and remediation of false-positive disable actions.
+
+## Trigger
+- **Type**: Alert or Manual
+- **Conditions**: Legitimate recovery request or false-positive detection
+
+## Integration Dependencies
+- Microsoft Graph API (Users.ReadWrite.All permission)
+- SentinelOne HyperAutomation
+
+## Workflow Diagram
+
+```mermaid
+flowchart TD
+    A[Enable User Trigger] --> B{Extract UPN}
+    B --> C[Enable User Account via Graph API]
+    C --> D[Add Recovery Note to Alert]
+    D --> E[Workflow Complete]
+```
+
+## Execution Steps
+
+1. Extract user principal name from payload.
+2. Enable the user account in Microsoft 365.
+3. Add note documenting the recovery action.
+
+## workflows/community/M365/[M365] Remove All Mail Forwarding Rules from Mailbox/readme.md
+# [M365] Remove All Mail Forwarding Rules from Mailbox
+
+**Version**: 1.0.0  
+**Last Updated**: 2026-03-27
+
+## Purpose
+Removes all mailbox forwarding rules to prevent data exfiltration. Attackers commonly create forwarding rules to silently exfiltrate email after initial compromise.
+
+## Trigger
+- **Type**: Alert
+- **Conditions**: Indicators of mailbox compromise or suspicious forwarding rule creation
+
+## Integration Dependencies
+- Microsoft Graph API (Mail.ReadWrite.All or MailboxSettings.ReadWrite)
+- Exchange Online PowerShell or Graph API
+- SentinelOne HyperAutomation
+
+## Workflow Diagram
+
+```mermaid
+flowchart TD
+    A[Alert Received] --> B{Extract Mailbox}
+    B --> C[Remove All Forwarding Rules]
+    C --> D[Add Action Summary Note to Alert]
+    D --> E[Workflow Complete]
+```
+
+## Execution Steps
+
+1. Identify target mailbox from alert payload.
+2. Clear all forwarding rules (ForwardingSmtpAddress, etc.).
+3. Document the remediation in the alert note.
+
+## workflows/community/M365/[M365] Reset Password/readme.md
+# [M365] Reset Password
+
+**Version**: 1.0.0  
+**Last Updated**: 2026-03-27
+
+## Purpose
+Forces a password reset on a Microsoft 365 user account to invalidate stolen or compromised credentials.
+
+## Trigger
+- **Type**: Alert
+- **Conditions**: Credential compromise indicators (e.g., password spray, unusual sign-ins)
+
+## Integration Dependencies
+- Microsoft Graph API (UserAuthenticationMethod.ReadWrite.All)
+- SentinelOne HyperAutomation
+
+## Workflow Diagram
+
+```mermaid
+flowchart TD
+    A[Alert Trigger] --> B{Extract UPN}
+    B --> C[Force Password Reset]
+    C --> D[Notify User via Alternate Contact]
+    D --> E[Add Reset Details to Alert]
+    E --> F[Workflow Complete]
+```
+
+## Execution Steps
+
+1. Extract user principal name.
+2. Force password reset via Graph API.
+3. Optionally notify user and log the action.
+
+## workflows/community/M365/[M365] Revoke User Session/readme.md
+# [M365] Revoke User Session
+
+**Version**: 1.0.0  
+**Last Updated**: 2026-03-27
+
+## Purpose
+Revokes all active Microsoft 365 / Entra ID sessions for a user, forcing re-authentication. This is a critical containment action against active session hijacking or token theft.
+
+## Trigger
+- **Type**: Alert
+- **Conditions**: Indicators of session compromise or high-risk sign-in
+
+## Integration Dependencies
+- Microsoft Graph API (Directory.AccessAsUser.All or equivalent)
+- Entra ID
+- SentinelOne HyperAutomation
+
+## Workflow Diagram
+
+```mermaid
+flowchart TD
+    A[Alert Received] --> B{Extract UPN}
+    B --> C[Revoke All Refresh Tokens / Sessions]
+    C --> D[Add Revocation Note to Alert]
+    D --> E[Workflow Complete]
+```
+
+## Execution Steps
+
+1. Parse userPrincipalName or userId from incoming alert payload.
+2. Call Microsoft Graph PATCH /users/{id} to set accountEnabled: false.
+3. Call Microsoft Graph POST /users/{id}/revokeSignInSessions.
+4. Update the original alert note with success/failure details and timestamp.
+
+## Detailed JSON-aligned Workflow
+See ./diagram.mmd for the full step-by-step representation matching the HyperAutomation JSON nodes (Graph API calls, conditions, error paths, alert updates).
+
+## workflows/community/M365/readme.md
+# Community Hyperautomation & Response Workflows
+
+This directory contains community-contributed Hyperautomation workflows and response playbooks for the SentinelOne Singularity Platform (and integrated tools).
+
+## Current Documentation Standard
+
+Every workflow follows this structure:
+
+- **Vendor-based organization** (e.g. `M365/`, `Okta/`, `Cloudflare/`)
+- Each individual action lives in its own subfolder named after the JSON file (without extension)
+- Required files per action:
+  - `*.json` — The executable workflow definition (unchanged — required for import into HyperAutomation)
+  - `metadata.yaml` — Machine-readable summary
+  - `readme.md` — Technical documentation with **detailed JSON-aligned Mermaid diagram**
+
+## Example Structure
+```bash
+M365/
+├── [M365] Disable User/
+│   ├── [M365] Disable User.json
+│   ├── metadata.yaml
+│   └── readme.md
+```
+
+## workflows/community/M365/workflow-template-folder/readme.md
+
+## workflows/community/Okta/README.md
+# Okta Hyperautomation Workflows
+
+## Overview
+
+Okta Shared Signals Framework (SSF) is an [OpenID Foundation standard](https://openid.net/wg/sharedsignals/) integrated into Okta Identity Engine that enables real-time security event sharing between Okta and third-party apps. It allows Okta to receive or transmit security signals (like user risk changes, session revocation, or device non-compliance) to instantly trigger automated policy actions, such as forcing reauthentication. 
+
+#### Key Aspects of Okta SSF:
+
+- **Real-Time Security**: Unlike polling, SSF acts instantly when security events occur, supporting zero-trust architectures.
+- **Key Profiles**: SSF primarily uses Continuous Access Evaluation Profile (CAEP) for session/token events and Risk Incident Sharing and Coordination (RISC) for account-level threats.
+- **Automated Responses**: If a security app detects a threat (e.g., malware or impossible travel), it signals Okta, which can immediately revoke access.
+- **Supported Events**: Common events include "Session Revoked" and "Credential Change".
+- **Integration**: Used alongside Identity Threat Protection with Okta AI to strengthen security posture.
+
+The workflows provided in this library connect Okta and the SentinelOne Singularity platform using SSF through Hyperautomation. 
+
+## Next Steps
+
+Before continuing with these workflows, please review the following documentation:
+
+- [Import the Workflows](./docs/importing-the-workflows.md)
+- [Configure Hyperautomation Integrations](./docs/setting-up-hyperautomation-integrations.md)
+- [Configure SSF for Okta](./docs/configure-okta-ssf.md)
+
+## Available Workflows
+
+The following workflows are available:
+
+- [Send Device Risk Change Event via SSF](./docs/send-device-risk-change-event-via-ssf.md)
+
+## References
+
+_The following links are simply provided as a reference. Information from these pages was used to generate the instructions for the Okta workflows._
+
+- [simple JSON Web Key generator](https://mkjwk.org/)
+- [Okta - Configure an SSF receiver and publish a SET](https://developer.okta.com/docs/guides/configure-ssf-receiver/main/)
+- [Okta - SSF Security Events Tokens API](https://developer.okta.com/docs/api/openapi/okta-management/management/tags/ssfsecurityeventtoken/ssfsecurityeventtoken/securityeventtokenrequestjwtbody)
+- [Okta - Entity Risk Policies](https://help.okta.com/oie/en-us/content/topics/itp/entity-risk-policy.htm)
+- [Okta - Configure a Shared Signal Receiver](https://help.okta.com/oie/en-us/content/topics/itp/configure-shared-signal-provider.htm?cshid=csh-config-shared-signal-provider)
+
+## workflows/community/Okta/workflow-template-folder/readme.md
+
+## workflows/community/README.md
+# Community Hyperautomation & Response Workflows
+
+This directory contains community-contributed Hyperautomation workflows and response playbooks for the SentinelOne Singularity Platform (and integrated tools).
+
+## Current Documentation Standard
+
+Every workflow follows this structure:
+
+- **Vendor-based organization** (e.g. `M365/`, `Okta/`, `Cloudflare/`)
+- Each individual action lives in its own subfolder named after the JSON file (without extension)
+- Required files per action:
+  - `*.json` — The executable workflow definition (unchanged — required for import into HyperAutomation)
+  - `metadata.yaml` — Machine-readable summary
+  - `readme.md` — Technical documentation with **detailed JSON-aligned Mermaid diagram**
+
+## Example Structure
+```bash
+M365/
+├── [M365] Disable User/
+│   ├── [M365] Disable User.json
+│   ├── metadata.yaml
+│   └── readme.md
+```
+
+## workflows/community/Slack/[Slack] Interactive Alert - v0.0.1/readme.md
+
+## workflows/community/TEMPLATE/readme.md
+
+## workflows/community/VirusTotal/virus_total_enrichment/readme.md
+# VirusTotal Enrichment
+
+**Vendor**: VirusTotal  
+**Workflow ID**: virus-total-enrichment  
+**Version**: v1.0  
+**Category**: Threat Intel Enrichment / Hyperautomation
+
+## Purpose
+
+This workflow automatically enriches SentinelOne Singularity alerts with VirusTotal intelligence when a file hash (SHA256 or SHA1) is present. It checks the hash against VirusTotal, evaluates malicious/suspicious statistics, and adds a detailed note to the alert for faster analyst triage.
+
+## Mermaid Workflow Diagram
+
+```mermaid
+flowchart TD
+    A["Singularity Alert Trigger\n(Severity: HIGH/CRITICAL/MEDIUM + EDR detection)"] 
+    --> B["Extract File Hash\n(sha256 → sha1 fallback)"]
+
+    B --> C{"Valid Hash Found?"}
+    C -->|"No"| D["Create Note: No Hash Found"]
+    D --> J["Add Note to Alert"]
+
+    C -->|"Yes"| E["Query VirusTotal API\n(v3/files endpoint)"]
+    E --> F{"HTTP 200 Response?"}
+    
+    F -->|"No"| G["Create Note: Hash Not Found in VT"]
+    G --> J
+
+    F -->|"Yes"| H{"Malicious ≥ 2 OR Suspicious ≥ 3?"}
+    H -->|"No"| I["Create Note: Hash Found - Clean"]
+    I --> J
+
+    H -->|"Yes"| K["Create Note: Hash Found - Suspicious\n(times_submitted, stats, VT link)"]
+    K --> J
+
+    J["Add Note to Alert\n(Hyperautomation Alert Enrichment)"]
+```
+## Use Case
+
+ - Triggers: EDR alerts with HIGH, CRITICAL, or MEDIUM severity that contain a process file hash.
+ - Value: Analysts receive immediate VirusTotal context directly in the Singularity alert note without leaving the console.
+ - Hyperautomation Potential: Excellent building block for MCP/LLM-driven flows (e.g., dynamic containment decisions based on VT score).
+ 
+## Dependencies
+
+
+## workflows/community/sentinelone/management/n-1 Automatic Upgrade Policy/readme.md
+# n-1 Automatic Upgrade Policy
+
+**Category**: Management / Hyperautomation  
+**Trigger**: Daily scheduled (00:00 Los Angeles time)  
+**Scope**: Configurable (Site / Account / Group)
+
+## Overview
+
+This workflow automatically maintains a SentinelOne **N-1 Windows Upgrade Policy** named  
+`[Hyperautomation] N-1 Windows Upgrade Policy`.
+
+It ensures the policy always references the **second-latest GA Windows agent package** (N-1), 
+while the built-in "Latest" policy (or your N policy) can point to the current version.
+
+This pattern is extremely useful for:
+- Safe staged rollouts (pilot group → N-1 group → full fleet)
+- Avoiding mass upgrades during major version jumps
+- Maintaining compliance and minimizing disruption
+
+## Workflow Logic (High-Level)
+
+```mermaid
+flowchart TD
+    A["Scheduled Trigger"] --> B["Configuration"]
+    B --> C["Get Upgrade Policies"]
+    C --> D["Find Policy"]
+    D --> E["Does Upgrade Policy Exist"]
+    
+    E -->|true| F["Get Latest Packages 2"]
+    E -->|false| G["Get Latest Packages"]
+    
+    G --> H["Create Upgrade Policy N minus 1"]
+    H --> I["Activate Upgrade Policy"]
+    
+    F --> J["Update Upgrade Policy N minus 1"]
+    J --> I
+```
+## Prerequisites
+
+- Hyperautomation enabled in your SentinelOne Singularity console
+- A configured SentinelOne Management Console connection with permissions to:
+  - Read and write upgrade policies
+  - Read agent packages
+- Scope details prepared:
+  - `scopeType`: `site`, `account`, or `group`
+
+## workflows/vendor/Cloudflare/Automated WAF Policy Enforcement based on Risk Score/readme.md
+# Automated WAF Policy Enforcement based on Risk Score
+
+**Version**: 1.0.0  
+**Last Updated**: 2026-04-04
+
+## Purpose
+When SentinelOne AI SIEM detects sustained high-risk traffic from Cloudflare (risk_score < 25) matching a custom detection rule, this workflow automatically extracts the attacker IP and adds it to a Cloudflare custom blocklist. Pre-configured WAF rules then enforce the block at the edge.
+
+## Trigger
+- **Type**: Alert (Singularity Response Trigger)
+- **Conditions**: 
+  - Alert severity High or Critical
+  - Custom detection rule matching Cloudflare HTTP Requests with risk_score < 25
+
+## Integration Dependencies
+- Cloudflare Lists API (requires account ID and list ID)
+- SentinelOne SDL Read connection
+- Cloudflare LogPush configured for HTTP Requests dataset
+
+## Detailed Workflow Diagram (JSON-aligned)
+
+```mermaid
+flowchart TD
+    Start[Singularity Response Trigger] --> SeverityCheck{"Severity High or Critical?"}
+    SeverityCheck -->|No| End[Workflow Ends]
+    SeverityCheck -->|Yes| QuerySDL["Query raw alert data via SDL Read connection"]
+    QuerySDL --> ExtractIP["Extract source IP from Cloudflare HTTP log entry"]
+    ExtractIP --> AddToList["Cloudflare API: Add IP to custom blocklist\n(accounts/{account_id}/lists/{list_id}/entries)"]
+    AddToList --> SuccessCheck{"API Success?"}
+    SuccessCheck -->|Yes| UpdateNote["Update original alert with blocklist addition details"]
+    SuccessCheck -->|No| ErrorNote["Update alert with failure reason + status code"]
+    UpdateNote --> End[Workflow Complete]
+    ErrorNote --> End
+```
+
+## Execution Steps (Directly from JSON)
+1. Receive alert via Singularity Response Trigger (filtered on High/Critical severity).
+2. Query raw Cloudflare log data using SDL read connection.
+3. Parse and extract the source IP from the HTTP request log.
+4. Call Cloudflare Lists API to append the IP to the configured blocklist.
+5. Update the original SentinelOne alert with success or failure information.
+
+## workflows/vendor/Cloudflare/README.md
+# Cloudflare Hyperautomation Workflows
+
+This folder contains SentinelOne × Cloudflare co-developed Hyperautomation workflows that extend endpoint threat intelligence to Cloudflare's WAF, Zero Trust, and Email Security services.
+
+## Structure Notes
+
+- **Action folders** follow the standard pattern used elsewhere in `workflows/community/`.
+- **General guides** have been moved to `general-guides/` because they apply to Hyperautomation usage in general.
+- **Detailed workflow documentation** from the original `/docs` folder is preserved ("grandfathered") inside each action's `docs/` subfolder due to its high quality and extensive screenshots.
+
+## Available Workflows
+
+### 1. Automated WAF Policy Enforcement based on Risk Score
+See [`Automated WAF Policy Enforcement based on Risk Score/readme.md`](./Automated%20WAF%20Policy%20Enforcement%20based%20on%20Risk%20Score/readme.md)
+
+Detailed original guide: [`workflow-automated-waf-policy-risk.md`](./Automated%20WAF%20Policy%20Enforcement%20based%20on%20Risk%20Score/workflow-automated-waf-policy-risk.md)
+
+### 2. Revoke Zero Trust Access on High IoC
+See [`Revoke Zero Trust Access on High IoC/readme.md`](./Revoke%20Zero%20Trust%20Access%20on%20High%20IoC/readme.md)
+
+Detailed original guide: [`workflow-revoke-zta-on-high-ioc.md`](./Revoke%20Zero%20Trust%20Access%20on%20High%20IoC/workflow-revoke-zta-on-high-ioc.md)
+
+## General Hyperautomation Guides (applicable beyond Cloudflare)
+- [Importing the Workflows](../../docs-guides/importing-the-workflows.md)
+- [Setting up Hyperautomation Integrations](../../docs-guides/setting-up-hyperautomation-integrations.md)
+
+## workflows/vendor/Cloudflare/Revoke Zero Trust Access on High IoC/readme.md
+# Revoke Zero Trust Access on High IoC
+
+**Version**: 1.0.0  
+**Last Updated**: 2026-04-04
+
+## Purpose
+Rapidly revokes all active Cloudflare Zero Trust sessions (Access + WARP) for a user identified in a high-severity malware/ransomware/infostealer alert. This forces re-authentication across protected applications and limits attacker dwell time.
+
+## Trigger
+- **Type**: Alert (Singularity Response Trigger)
+- **Conditions**: 
+  - Alert classification: Ransomware, Malware, or Infostealer
+  - Severity: High or Critical
+
+## Integration Dependencies
+- Cloudflare Zero Trust API (requires account ID)
+- Optional IdP lookup: Microsoft Entra ID or Okta
+- SentinelOne SDL Write connection (for audit notes)
+
+```mermaid
+flowchart TD
+    Start[Singularity Response Trigger] --> ExtractOCSF["Extract email/username from OCSF evidence"]
+    ExtractOCSF --> Normalize["Normalize username\n(strip domain, apply prefix/suffix)"]
+    Normalize --> IsEmail{"Is normalized value an email?"}
+    IsEmail -->|Yes| FinalEmail["Use as final email"]
+    IsEmail -->|No| IdPCheck{"IdP lookup enabled?"}
+    IdPCheck -->|Yes| QueryIdP["Query IdP (Entra ID/Okta) for email"]
+    QueryIdP --> IdPFound{"Email found in IdP?"}
+    IdPFound -->|Yes| FinalEmail["Use IdP email"]
+    IdPFound -->|No| Fallback{"useIdPUsernameAsFallback?"}
+    Fallback -->|Yes| ConstructEmail["username@fallbackDomain"]
+    Fallback -->|No| Abort["Abort workflow - no valid email"]
+    IdPCheck -->|No| Abort
+    IsEmail -->|No| Abort
+    ConstructEmail --> FinalEmail
+    FinalEmail --> RevokeCall["Cloudflare Zero Trust API: Revoke all user sessions"]
+    RevokeCall --> SuccessCheck{"Success?"}
+    SuccessCheck -->|Yes| UpdateNote["Update alert with revocation details"]
+    SuccessCheck -->|No| ErrorNote["Update alert with failure reason"]
+    UpdateNote --> End[Workflow Complete]
+    ErrorNote --> End
+    Abort --> End
+```
+
+## Execution Steps (Directly from JSON)
+
+## workflows/vendor/Fortinet/add_ip_to_fortigate_blocklist/readme.md
+# add_ip_to_fortigate_blocklist
+
+**Version**: 1.0.0  
+**Last Updated**: 2026-04-04
+
+## Purpose
+Adds a provided IP address to the FortiGate firewall blocklist. The workflow first checks if an address object for that IP already exists. If it does not, it creates a new /32 host address object named `blocked_{IP}` with an appropriate comment. This is commonly used as a containment action for IOCs or malicious IPs identified by SentinelOne.
+
+## Trigger
+- **Type**: Manual (with dynamic input for the IP to block)
+- **Conditions**: None (manual execution)
+
+## Integration Dependencies
+- FortiGate Firewall REST API (v2) – requires authenticated connection with permissions to read/write `firewall/address` objects
+- SentinelOne HyperAutomation
+
+## Detailed Workflow Diagram (JSON-aligned)
+
+```mermaid
+flowchart TD
+    Start[Manual Trigger] --> InputIP["Input: ipToBlock (required)"]
+    InputIP --> ResetList["Reset member list variable to []"]
+    ResetList --> GetObject["HTTP GET /api/v2/cmdb/firewall/address?filter=name=@{{ipToBlock}}"]
+    GetObject --> ParseJSON["Parse JSON response"]
+    ParseJSON --> Flatten["Flatten results array"]
+    Flatten --> ObjectExists{"Does object already exist?"}
+    ObjectExists -->|Yes| ExtractName["Extract existing object name"]
+    ObjectExists -->|No| CreateObject["HTTP POST /api/v2/cmdb/firewall/address\n{name: blocked_{{ipToBlock}}}, subnet: {{ipToBlock}}/32"]
+    CreateObject --> ParseCreate["Parse create response"]
+    ParseCreate --> SuccessCheck{"Status == success and code 200?"}
+    SuccessCheck -->|Yes| UpdateNote["Update alert / log success with object details"]
+    SuccessCheck -->|No| ErrorPath["Update with failure reason + status code"]
+    ExtractName --> UpdateNote
+    UpdateNote --> End[Workflow Complete]
+    ErrorPath --> End
+```
+## Execution Steps (Directly from JSON)
+
+1. Receive manual trigger with ipToBlock parameter.
+2. Reset internal member list variable.
+3. Query FortiGate for existing address object matching the IP.
+4. Parse and flatten the response to check existence.
+5. If object does not exist → Create new address object (blocked_{IP} with /32 subnet).
+6. Check HTTP response status.
+7. On success or if object already existed → log the result.
+
+## Workflow JSON files present in the repository
+These files are the importable definitions. This knowledge pack does not include the JSON itself. Name the closest example when scoping a new flow.
+- workflows/community/Abnormal Security/Audit Log Ingestor/Abnormal Security - Audit Log Ingestor.json
+  name: Abnormal Security - Audit Log Ingestor
+  actions: 12
+  action types: break_loop, condition, http_request, loop, scheduled_trigger, variable
+- workflows/community/Abnormal Security/Threat Log Ingestion/[Abnormal Security] Threat Log Ingestion.json
+  name: [Abnormal Security] Threat Log Ingestion
+  actions: 14
+  action types: break_loop, condition, http_request, loop, scheduled_trigger, variable
+- workflows/community/Activity Notification Workflow/Activities.json
+  name: Event Creation - Audit Workflow
+  actions: 5
+  action types: send_email, singularity_response_trigger, variable
+- workflows/community/Entra ID/Enrich Entra ID Information from Alert/Enrich Entra ID Information from Alert.json
+  name: Enrich Entra ID Information from Alert
+  actions: 5
+  action types: http_request, singularity_response_trigger, variable
+- workflows/community/M365/[M365] Disable User/[M365] Disable User.json
+  name: [M365] Disable User
+  actions: 8
+  action types: condition, http_request, singularity_response_trigger, variable
+- workflows/community/M365/[M365] Enable User/[M365] Enable User.json
+  name: [M365] Enable User
+  actions: 8
+  action types: condition, http_request, singularity_response_trigger, variable
+- workflows/community/M365/[M365] Remove All Mail Forwarding Rules from Mailbox/[M365] Remove All Mail Forwarding Rules from Mailbox.json
+  name: [M365] Remove All Mail Forwarding Rules from Mailbox
+  actions: 10
+  action types: condition, http_request, loop, singularity_response_trigger, variable
+- workflows/community/M365/[M365] Reset Password/[M365] Reset Password.json
+  name: [M365] Reset Password
+  actions: 8
+  action types: condition, http_request, singularity_response_trigger, variable
+- workflows/community/M365/[M365] Revoke User Session/[M365] Revoke User Session.json
+  name: [M365] Revoke User Session
+  actions: 8
+  action types: condition, http_request, singularity_response_trigger, variable
+- workflows/community/M365/workflow-template-folder/workflow.json (could not parse)
+- workflows/community/Okta/examples/high-alert-example.json
+  name: mimikatz.exe detected as Infostealer
+  actions: unknown
+  action types: unknown
+- workflows/community/Okta/src/Okta - Send Device Risk Change Event via SSF.json
+  name: Okta - Send Device Risk Change Event via SSF
+  actions: 42
+  action types: break_loop, condition, http_request, loop, singularity_response_trigger, variable
+- workflows/community/Okta/workflow-template-folder/workflow.json (could not parse)
+- workflows/community/Slack/[Slack] Interactive Alert - v0.0.1/[Slack] Interactive Alert - v0.0.1.json
+  name: [Slack] Interactive Alert - v0.0.1
+  actions: 84
+  action types: break_loop, condition, delay, http_request, loop, singularity_response_trigger, snippet, variable, wait_for_slack
+- workflows/community/TEMPLATE/workflow/workflow.json (could not parse)
+- workflows/community/VirusTotal/virus_total_enrichment/workflow.json
+  name: Enrich Alert with VirusTotal
+  actions: 12
+  action types: condition, http_request, singularity_response_trigger, variable
+- workflows/community/ai-siem-platform/AI SIEM/[AI SIEM] Add Event Data to Detection Note.json
+  name: [AI SIEM] Add Event Data to Detection Note
+  actions: 19
+  action types: condition, http_request, singularity_response_trigger, variable
+- workflows/community/ai-siem-platform/AI SIEM/[AI SIEM] Get Data Source Resources.json
+  name: [AI SIEM] Get Data Source Resources
+  actions: 32
+  action types: delay, http_request, loop, manual_trigger, send_email, variable
+- workflows/community/ai-siem-platform/AI SIEM/datapipelines-training.json
+  name: your-name Workshop
+  actions: 3
+  action types: send_email, singularity_response_trigger, variable
+- workflows/community/ai-siem-platform/AI SIEM/log-volume-drop.json
+  name: Detect Volume Drop
+  actions: 13
+  action types: condition, http_request, loop, scheduled_trigger, variable
+- workflows/community/ai-siem-platform/Detection and Response/Retrieves Payload with AD users and uploads as data table.json
+  name: Retrieves Payload with AD users and uploads as data table
+  actions: 2
+  action types: http_request, http_trigger
+- workflows/community/ai-siem-platform/S1 VM Notification/[AI SIEM] Send VM Information to Contacts.json
+  name: Send VM Information to Contacts
+  actions: 13
+  action types: condition, http_request, loop, scheduled_trigger, send_email, variable
+- workflows/community/ai-siem-platform/Threat Intelligence/[AI SIEM] TOR Exit Node List ingested as TI.json
+  name: TOR Exit Node List ingested as TI
+  actions: 7
+  action types: break_loop, condition, http_request, loop, scheduled_trigger, variable
+- workflows/community/ai-siem-platform/levenshtein/levenshtein.json
+  name: levenshtein
+  actions: 7
+  action types: http_request, http_trigger, loop, variable
+- workflows/community/sentinelone/management/n-1 Automatic Upgrade Policy/n-1 Automatic Upgrade Policy.json
+  name: [MGMT] N-1 Upgrade Policy
+  actions: 11
+  action types: condition, http_request, scheduled_trigger, variable
+- workflows/vendor/Cloudflare/Automated WAF Policy Enforcement based on Risk Score/Cloudflare - Automated WAF Policy Enforcement based on Risk Score.json
+  name: Cloudflare - Automated WAF Policy Enforcement based on Risk Score
+  actions: 14
+  action types: condition, http_request, singularity_response_trigger, variable
+- workflows/vendor/Cloudflare/Revoke Zero Trust Access on High IoC/Cloudflare - Revoke Zero Trust Access on High IoC.json
+  name: Cloudflare - Revoke Zero Trust Access on High IoC
+  actions: 51
+  action types: break_loop, condition, http_request, loop, singularity_response_trigger, variable
+- workflows/vendor/Cloudflare/examples/high-ioc-alert.json
+  name: mimikatz.exe detected as Infostealer
+  actions: unknown
+  action types: unknown
+- workflows/vendor/Fortinet/add_ip_to_fortigate_blocklist/add_ip_to_fortigate_blocklist.json
+  name: Add ip to Fortigate Blocklist
+  actions: 17
+  action types: condition, http_request, manual_trigger, variable
