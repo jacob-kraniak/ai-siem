@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Hyperautomation workflow knowledge agent package
+
+- Agent Builder proof-of-concept package under `copilot-knowledge-poc/` for scoping new Hyperautomation workflows from repository documentation. Knowledge files are a snapshot and do not call the SentinelOne console.
+
 ### Added - s1-secops-mcp 1.6.5 and s1-secops-skills plugin 1.4.10: PowerQuery timing, exports and diagnostics
 
 - s1-secops-mcp: `powerquery_run` reports `elapsedMs` and SDL's completeness flags (`partialResultsDueToTimeLimit`, `omittedEvents`, `discardedArrayItems`, `warnings`) per result and per slice.
