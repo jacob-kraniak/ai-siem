@@ -37,6 +37,13 @@ Key behaviors
 * Retry:         5xx + connection errors retried with exponential
                  backoff (0.5, 1.0, 2.0, 4.0s; max 5 attempts). 429
                  honors Retry-After if present.
+* Relaunch:      a query that still fails with a server error (429, a
+                 gateway error, a 5xx on a poll, or a launch 500 whose body
+                 names throttling), a network error, or a 404 on a
+                 poll (the query expired: "Requested token=... not
+                 found") is relaunched with backoff, up to 4 times
+                 (LRQ_RELAUNCHES). A 400 is the query itself and is
+                 raised at once. The result carries `relaunches`.
 * Cancel:        always called, even on success or error path, to
                  release the per-account concurrent query budget.
 * Discovery:     list_data_sources(c, hours=24) is the FIRST call you
@@ -62,11 +69,17 @@ order:
 """
 from __future__ import annotations
 
+import random
+import re
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar
 
 import requests
+
+# Identifies requests from the s1-secops-skills plugin to the SentinelOne and SDL APIs.
+# tools/check_user_agent.py keeps the version equal to the plugin version.
+USER_AGENT = "s1-secops-skills/1.4.11"
 
 
 # ---------------------------------------------------------------------- auth
@@ -74,7 +87,8 @@ import requests
 def _bearer_headers(jwt: str, forward_tag: Optional[str] = None
                     ) -> Dict[str, str]:
     h = {"Authorization": f"Bearer {jwt}",
-         "Content-Type": "application/json"}
+         "Content-Type": "application/json",
+         "User-Agent": USER_AGENT}
     if forward_tag:
         h["X-Dataset-Query-Forward-Tag"] = forward_tag
     return h
@@ -113,16 +127,64 @@ def _resolve_window(
 
 _RETRY_STATUSES = {429, 500, 502, 503, 504}
 _CONNECTION_ERRORS = (requests.ConnectionError, requests.Timeout)
+LRQ_RELAUNCHES = 4      # whole-query relaunches after a transient failure
 
 
 class PQError(RuntimeError):
-    """Raised when the LRQ lifecycle fails in a way retries couldn't fix."""
+    """Raised when the LRQ lifecycle fails in a way retries couldn't fix.
+
+    `transient` is True when relaunching the query can fix it: a server
+    error (5xx or 429) on launch or poll, a network error, or a 404 on a
+    poll (the query expired). A 400 is the query itself: not transient.
+    """
 
     def __init__(self, message: str, *, status: Optional[int] = None,
-                 body: Any = None):
+                 body: Any = None, transient: bool = False):
         super().__init__(message)
         self.status = status
         self.body = body
+        self.transient = transient
+
+
+# A launch 500 whose body says the backend is busy, not that the query is wrong.
+_TRANSIENT_500 = re.compile(r"RequestLimitExceeded|ProvisionedThroughput|throttl|rate.?limit|"
+                            r"timed? ?out|temporarily|unavailable|try again", re.I)
+
+
+def lrq_status_transient(status: Optional[int], *, poll: bool, body: str = "") -> bool:
+    """True when an LRQ HTTP status is worth a relaunch of the query.
+
+    SDL also answers some invalid queries with a plain 500 on launch, so a
+    launch 500 is transient only when its body names throttling or capacity.
+    A 429, a gateway error (502 to 504), any 5xx on a poll and a 404 on a
+    poll (the query expired) are transient.
+    """
+    if status is None:
+        return False
+    if status == 500 and not poll:
+        return bool(_TRANSIENT_500.search(body or ""))
+    return status >= 500 or status == 429 or (poll and status == 404)
+
+
+_T = TypeVar("_T")
+
+
+def run_with_relaunch(attempt: Callable[[], _T], *,
+                      relaunches: int = LRQ_RELAUNCHES) -> Tuple[_T, int]:
+    """Run one launch-poll-cancel `attempt`, relaunching on a transient PQError.
+
+    Backoff is exponential with jitter (2, 4, 8, 16 s, plus up to 1 s).
+    Returns (result, relaunches_used). A permanent PQError, or a
+    transient one after `relaunches` relaunches, is raised.
+    """
+    for n in range(relaunches + 1):
+        try:
+            return attempt(), n
+        except PQError as e:
+            if not e.transient or n >= relaunches:
+                raise
+            time.sleep(min(2.0 * 2 ** n, 16.0) + random.random())
+    raise AssertionError("unreachable")
 
 
 def _request_with_retry(
@@ -161,7 +223,7 @@ def _request_with_retry(
             if attempt == max_attempts:
                 raise PQError(
                     f"{method} {url} failed after {max_attempts} attempts: "
-                    f"{type(e).__name__}: {e}") from e
+                    f"{type(e).__name__}: {e}", transient=True) from e
             time.sleep(backoff)
             backoff = min(backoff * 2, 8.0)
             continue
@@ -200,7 +262,9 @@ def _launch(base_url: str, jwt: str, body: Dict[str, Any], timeout: float
         timeout=timeout)
     if r.status_code >= 400:
         raise PQError(f"LRQ launch failed: HTTP {r.status_code} "
-                      f"{r.text[:400]}", status=r.status_code, body=r.text)
+                      f"{r.text[:400]}", status=r.status_code, body=r.text,
+                      transient=lrq_status_transient(r.status_code, poll=False,
+                                                     body=r.text))
     try:
         data = r.json()
     except ValueError:
@@ -223,8 +287,11 @@ def _poll_once(base_url: str, jwt: str, qid: str, ftag: str,
     r = _request_with_retry(
         "GET", url, headers=_bearer_headers(jwt, ftag), timeout=timeout)
     if r.status_code >= 400:
+        # A 404 on a poll is an expired query (no poll within 30 s), not a
+        # bad query: transient, so run_pq relaunches it.
         raise PQError(f"LRQ poll failed: HTTP {r.status_code} "
-                      f"{r.text[:400]}", status=r.status_code, body=r.text)
+                      f"{r.text[:400]}", status=r.status_code, body=r.text,
+                      transient=lrq_status_transient(r.status_code, poll=True))
     try:
         return r.json()
     except ValueError:
@@ -244,6 +311,79 @@ def _cancel(base_url: str, jwt: str, qid: str, ftag: str, timeout: float
         pass
 
 
+# ------------------------------------------------- ingest-metering exclusion
+#
+# Every ingest writes receive-time accounting rows under the source's own
+# dataSource.name: tag='logVolume', metric logBytes|logEvents, value, path1,
+# no event fields. They inflate per-source counts and make a silent source look
+# live. run_pq excludes them by default by ANDing METERING_PREDICATE into the
+# INITIAL filter (the scan stage, the cheapest place to drop rows). `!=` keeps
+# rows that have no `tag`, so the older `(tag != 'logVolume' OR !(tag = *))`
+# form is redundant: live-verified 2026-10-03 over a fixed 12h window, both
+# returned 375,654 and unfiltered 383,044 minus 7,390 metering reconciles.
+# Mirrors s1-secops-mcp/lib/metering.js; keep the two in step.
+
+METERING_PREDICATE = "tag != 'logVolume'"
+_PASSTHROUGH_COMMANDS = {"datasource", "dataset", "join", "union",
+                         "inputlookup", "lookup", "savelookup"}
+# The opening command's name. A join can carry its type first
+# (`| [sql] [inner|left|outer] join`), so skip that prefix to reach `join`;
+# otherwise `| left join` reads as `left` and gets the predicate prepended,
+# which SDL rejects (400 "join can only be used as the first command").
+_OPENING_COMMAND = re.compile(
+    r"^\|\s*(?:(?:sql\s+)?(?:inner|left|outer)\s+)?([A-Za-z_]+)", re.IGNORECASE)
+
+
+def _first_top_level_pipe(q: str) -> int:
+    """Index of the first `|` outside quotes and at parenthesis depth 0, or -1.
+
+    Depth matters: a subquery in the initial filter
+    (`f in (a | group 1 by f) | group n=count()`) has its own `|`, and splitting
+    there produced unbalanced parentheses and HTTP 400 `Expected ")"`.
+    """
+    quote = None
+    depth = 0
+    i = 0
+    while i < len(q):
+        c = q[i]
+        if quote:
+            if c == "\\":
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c in ("'", '"'):
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth = max(0, depth - 1)
+        elif c == "|" and depth == 0:
+            return i
+        i += 1
+    return -1
+
+
+def exclude_metering(query: str) -> Tuple[str, bool, str]:
+    """Return (query_to_send, applied, reason). Never raises."""
+    q = query or ""
+    if re.search(r"logVolume", q, re.IGNORECASE):
+        return q, False, "query references logVolume explicitly"
+    pipe = _first_top_level_pipe(q)
+    initial = (q if pipe == -1 else q[:pipe]).strip()
+    rest = "" if pipe == -1 else q[pipe:]
+    if not initial:
+        m = _OPENING_COMMAND.match(rest)
+        if not m:
+            return q, False, "empty query"
+        cmd = m.group(1).lower()
+        if cmd in _PASSTHROUGH_COMMANDS:
+            return q, False, f"query opens with | {cmd}, which does not scan the event stream directly"
+        return f"{METERING_PREDICATE} {rest}", True, "added as the initial filter"
+    tail = f" {rest}" if rest else ""
+    return f"{METERING_PREDICATE} and ({initial}\n){tail}", True, "ANDed into the initial filter"
+
+
 # ------------------------------------------------------------ public surface
 
 def run_pq(
@@ -261,8 +401,15 @@ def run_pq(
     poll_interval_s: float = 1.0,
     poll_deadline_s: float = 180.0,
     request_timeout_s: float = 30.0,
+    include_metering: bool = False,
+    edr_strict: bool = False,
 ) -> Dict[str, Any]:
     """Run one PowerQuery via the LRQ API and return the result.
+
+    SDL ingest-metering rows (tag='logVolume') are excluded by default; see
+    exclude_metering(). Pass include_metering=True for ingest-volume or
+    data-usage questions. The result carries `meteringExcluded` and, when
+    applied, `effectiveQuery` (the text actually sent).
 
     The ONE call that replaces hand-rolled launch/poll/cancel. Pass
     the same S1Client you use for REST; the JWT is reused with a
@@ -297,6 +444,12 @@ def run_pq(
         Wall-clock cap on how long to wait for completion.
     request_timeout_s : float, default 30.0
         Per-HTTP-call socket timeout.
+    edr_strict : bool, default False
+        Send top-level `scheme: "edr"` (platform S-26.2.6). An unknown or
+        wrongly cased EDR field then fails with HTTP 400 "Unknown EDR
+        field" (raised as PQError) instead of a silent matchCount=0.
+        Correct fields return the same rows. Use for SentinelOne EDR
+        queries only.
 
     Returns
     -------
@@ -311,11 +464,14 @@ def run_pq(
         rows         : list of dicts, zipped {column: value} (convenience)
         data         : the full `data` block from the final poll
                        (for advanced callers who want stats / paging)
+        relaunches   : how many times the query was relaunched after a
+                       transient failure (0 on a clean run)
 
     Raises
     ------
     PQError
-        On launch failure, poll failure, or deadline exceeded.
+        On a 400 (the query), a failure still transient after
+        LRQ_RELAUNCHES relaunches, or the poll deadline exceeded.
     """
     base_url = client.base_url
     jwt = client.api_token
@@ -326,6 +482,11 @@ def run_pq(
         hours=hours, days=days,
         start_time=start_time, end_time=end_time)
 
+    if include_metering:
+        metering_applied, metering_reason = False, "include_metering=True"
+    else:
+        query, metering_applied, metering_reason = exclude_metering(query)
+
     body: Dict[str, Any] = {
         "queryType": "PQ",
         "startTime": start_iso,
@@ -333,6 +494,8 @@ def run_pq(
         "queryPriority": priority,
         "pq": {"query": query, "resultType": result_type},
     }
+    if edr_strict:
+        body["scheme"] = "edr"
     if account_ids:
         body["accountIds"] = list(account_ids)
         body["tenant"] = False
@@ -340,30 +503,33 @@ def run_pq(
         body["tenant"] = bool(tenant)
 
     t0 = time.time()
-    qid, ftag = _launch(base_url, jwt, body, timeout=request_timeout_s)
 
-    last_seen = 0
-    last_data: Dict[str, Any] = {}
-    deadline = t0 + poll_deadline_s
-    try:
-        while True:
-            now = time.time()
-            if now > deadline:
-                raise PQError(
-                    f"LRQ poll deadline ({poll_deadline_s}s) exceeded "
-                    f"for query {qid}. Consider narrowing the initial "
-                    f"filter or raising poll_deadline_s.")
-            last_data = _poll_once(
-                base_url, jwt, qid, ftag, last_seen,
-                timeout=request_timeout_s)
-            steps_done = int(last_data.get("stepsCompleted") or 0)
-            steps_total = int(last_data.get("stepsTotal") or 0)
-            last_seen = steps_done
-            if steps_total > 0 and steps_done >= steps_total:
-                break
-            time.sleep(poll_interval_s)
-    finally:
-        _cancel(base_url, jwt, qid, ftag, timeout=request_timeout_s)
+    def _attempt() -> Tuple[str, Dict[str, Any]]:
+        qid, ftag = _launch(base_url, jwt, body, timeout=request_timeout_s)
+        last_seen = 0
+        last_data: Dict[str, Any] = {}
+        deadline = time.time() + poll_deadline_s
+        try:
+            while True:
+                now = time.time()
+                if now > deadline:
+                    raise PQError(
+                        f"LRQ poll deadline ({poll_deadline_s}s) exceeded "
+                        f"for query {qid}. Consider narrowing the initial "
+                        f"filter or raising poll_deadline_s.")
+                last_data = _poll_once(
+                    base_url, jwt, qid, ftag, last_seen,
+                    timeout=request_timeout_s)
+                steps_done = int(last_data.get("stepsCompleted") or 0)
+                steps_total = int(last_data.get("stepsTotal") or 0)
+                last_seen = steps_done
+                if steps_total > 0 and steps_done >= steps_total:
+                    return qid, last_data
+                time.sleep(poll_interval_s)
+        finally:
+            _cancel(base_url, jwt, qid, ftag, timeout=request_timeout_s)
+
+    (qid, last_data), relaunches = run_with_relaunch(_attempt)
 
     data_block = last_data.get("data") or {}
     raw_columns = data_block.get("columns") or []
@@ -390,6 +556,7 @@ def run_pq(
     return {
         "id": qid,
         "elapsed_s": round(time.time() - t0, 2),
+        "relaunches": relaunches,
         "matchCount": match_count,
         "row_count": len(values),
         "columns": column_names,
@@ -397,6 +564,8 @@ def run_pq(
         "values": values,
         "rows": rows,
         "data": data_block,
+        "meteringExcluded": metering_applied,
+        **({"effectiveQuery": query} if metering_applied else {"meteringNote": metering_reason}),
     }
 
 

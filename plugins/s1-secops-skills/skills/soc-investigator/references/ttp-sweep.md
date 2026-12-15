@@ -8,6 +8,12 @@ and `references/evidence-and-verdict-discipline.md` apply unchanged. The hunt re
 `references/correlation-and-hunt-methodology.md` applies; this file is the runbook that operationalises
 it for a whole-window sweep.
 
+SWEEP is one pass, led by the alert stream. For library-driven hunting across every source with no
+alert at all (role-based hunts across every ATT&CK tactic, agentic attack frameworks included,
+baselines and suppressions kept between runs, CVE-led hunts from the tenant's own exploitable
+vulnerabilities), use the `threat-hunter` skill. It
+hands a finding that clears its entry gate back here as a MEDIUM or LONG investigation on the entity.
+
 ## Phase 0: Scope confirmation (2 min)
 
 Establish, and state back to the user, before any query:
@@ -143,6 +149,17 @@ detection, not corroborated in raw logs**. That is a finding about detection qua
 of the technique.
 
 ## Phase 5: Simulation and authorised-scanner suppression (5 min)
+
+**Synthetic endpoint events.** Events sent through the HTTP Event Collector can carry
+`dataSource.name='SentinelOne'` and EDR field names. Real agent telemetry always has `agent.uuid`.
+Before reporting an endpoint technique, check:
+
+```text
+dataSource.name='SentinelOne' <technique filter>
+| group n = count(), agents = count(agent.uuid != null)
+```
+
+Rows with no `agent.uuid` are test or replayed data: report them as such, never as host activity.
 
 **This phase is what separates a useful sweep from an alarming one.** Breach-and-attack-simulation
 platforms and cloud posture scanners produce real attack telemetry by design. Without this pass a
