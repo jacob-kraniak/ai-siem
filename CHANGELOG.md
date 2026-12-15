@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Hyperautomation workflow knowledge agent package
+
+- Agent Builder proof-of-concept package under `copilot-knowledge-poc/` for scoping new Hyperautomation workflows from repository documentation. Knowledge files are a snapshot and do not call the SentinelOne console.
 ### Fixed - s1-secops-mcp 1.6.8 and s1-secops-skills plugin 1.4.11: PowerQuery retries, Threat Hunter user field
 
 - s1-secops-mcp: `powerquery_run` retries a launch 500 that names backend throttling and an empty launch 403 once; a plain 500 is still returned at once. A query that expires while polled is relaunched up to four times with backoff.
