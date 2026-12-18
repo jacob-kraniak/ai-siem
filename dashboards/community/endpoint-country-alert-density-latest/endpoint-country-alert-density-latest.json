@@ -1,13 +1,176 @@
 {
   "configType": "TABBED",
   "duration": "7 days",
-  "description": "SET THE DATA SELECTOR TO 'All Data' before using this dashboard. Native EDR/EPP endpoint alert density by site-derived region/country (Site Name = REGION-CC) versus active workstation inventory. Uses each native severity (CRITICAL/HIGH/MEDIUM/LOW) separately; Informational excluded. Custom STAR is isolated from rankings. No IP geolocation.",
+  "description": "SET THE DATA SELECTOR TO 'All Data' before using this dashboard. Native EDR/EPP endpoint alert density by site-derived region/country (Site Name = REGION-CC) versus active workstation inventory, plus an Alerts overview tab that mirrors Unified Alerts pane facets (status, severity, classification, analystVerdict, mitigationResult, analyticsName). Custom STAR is isolated from rankings. No IP geolocation.",
   "options": {
     "layout": {
       "fixed": 1
     }
   },
   "tabs": [
+    {
+      "tabName": "Alerts overview",
+      "graphs": [
+        {
+          "title": "Alerts pane facets (Native EDR+EPP)",
+          "graphStyle": "markdown",
+          "markdown": "**SET THE DATA SELECTOR TO All Data.**\n\nSame facet cards as the Unified Alerts default view, scoped to **Native endpoint** (`detectionProduct` in `EDR`, `EPP`) so Cloud/Identity stay out. Fields are the inventory adapter\u2019s own names: `status`, `severity`, `classification`, `analystVerdict`, `mitigationResult`, `analyticsName` (detection engine).\n\nInformational severity is included here so the severity card matches the console pane; Country/Site rankings still exclude it.",
+          "layout": {
+            "w": 60,
+            "h": 8,
+            "x": 0,
+            "y": 0
+          }
+        },
+        {
+          "title": "Native alerts in window",
+          "graphStyle": "number",
+          "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n| group count=count()\n| limit 1",
+          "options": {
+            "format": "commas"
+          },
+          "layout": {
+            "w": 20,
+            "h": 9,
+            "x": 0,
+            "y": 8
+          }
+        },
+        {
+          "title": "Undefined analyst verdict",
+          "graphStyle": "number",
+          "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP') and analystVerdict = 'UNDEFINED')\n| group count=count()\n| limit 1",
+          "options": {
+            "format": "commas"
+          },
+          "layout": {
+            "w": 20,
+            "h": 9,
+            "x": 20,
+            "y": 8
+          }
+        },
+        {
+          "title": "True-positive verdicts",
+          "graphStyle": "number",
+          "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n| filter analystVerdict contains 'TRUE_POSITIVE'\n| group count=count()\n| limit 1",
+          "options": {
+            "format": "commas"
+          },
+          "layout": {
+            "w": 20,
+            "h": 9,
+            "x": 40,
+            "y": 8
+          }
+        },
+        {
+          "title": "Alert status",
+          "graphStyle": "stacked_bar",
+          "xAxis": "grouped_data",
+          "yScale": "linear",
+          "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n| group count=count() by status\n| sort -count\n| limit 10",
+          "layout": {
+            "w": 30,
+            "h": 18,
+            "x": 0,
+            "y": 17
+          }
+        },
+        {
+          "title": "Alert severity",
+          "graphStyle": "donut",
+          "maxPieSlices": 10,
+          "dataLabelType": "PERCENTAGE",
+          "totalNumberConfig": {
+            "enabled": true
+          },
+          "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n| group count=count() by severity\n| sort -count\n| limit 10",
+          "layout": {
+            "w": 30,
+            "h": 18,
+            "x": 30,
+            "y": 17
+          }
+        },
+        {
+          "title": "Classification",
+          "graphStyle": "donut",
+          "maxPieSlices": 10,
+          "dataLabelType": "PERCENTAGE",
+          "totalNumberConfig": {
+            "enabled": true
+          },
+          "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n| filter classification = *\n| group count=count() by classification\n| sort -count\n| limit 15",
+          "layout": {
+            "w": 30,
+            "h": 18,
+            "x": 0,
+            "y": 35
+          }
+        },
+        {
+          "title": "Analyst verdict",
+          "graphStyle": "donut",
+          "maxPieSlices": 10,
+          "dataLabelType": "PERCENTAGE",
+          "totalNumberConfig": {
+            "enabled": true
+          },
+          "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n| group count=count() by analystVerdict\n| sort -count\n| limit 15",
+          "layout": {
+            "w": 30,
+            "h": 18,
+            "x": 30,
+            "y": 35
+          }
+        },
+        {
+          "title": "Mitigation status",
+          "graphStyle": "donut",
+          "maxPieSlices": 10,
+          "dataLabelType": "PERCENTAGE",
+          "totalNumberConfig": {
+            "enabled": true
+          },
+          "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n| filter mitigationResult = *\n| group count=count() by mitigationResult\n| sort -count\n| limit 15",
+          "layout": {
+            "w": 30,
+            "h": 18,
+            "x": 0,
+            "y": 53
+          }
+        },
+        {
+          "title": "Detection engine",
+          "graphStyle": "donut",
+          "maxPieSlices": 10,
+          "dataLabelType": "PERCENTAGE",
+          "totalNumberConfig": {
+            "enabled": true
+          },
+          "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n| filter analyticsName = *\n| group count=count() by analyticsName\n| sort -count\n| limit 15",
+          "layout": {
+            "w": 30,
+            "h": 18,
+            "x": 30,
+            "y": 53
+          }
+        },
+        {
+          "title": "Analyst verdict by country (Native)",
+          "graphStyle": "",
+          "showBarsColumn": "true",
+          "query": "| left join\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND s1SiteName = *\n  | parse \"$region$-$country$\" from s1SiteName\n  | filter region = * AND country = *\n  | columns assetName=name, country, region\n),\nal = (\n  | datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n  | filter assetName = * AND analystVerdict = *\n  | group alert_count=count() by assetName, analystVerdict\n)\non ws.assetName = al.assetName\n| group alert_count=sum(alert_count) by country, region, analystVerdict\n| sort -alert_count\n| columns country, region, analystVerdict, alert_count\n| limit 50",
+          "layout": {
+            "w": 60,
+            "h": 18,
+            "x": 0,
+            "y": 71
+          }
+        }
+      ]
+    },
     {
       "tabName": "Country Risk (Native)",
       "graphs": [
