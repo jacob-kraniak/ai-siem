@@ -1,0 +1,8 @@
+metadata_details:
+  data_dependencies: "| datasource alerts (detectionProduct EDR/EPP/STAR); | datasource assets from 'workstation' (agentLastReportedIp, s1SiteName, name, assetStatus, os)"
+  required_fields: "detectionProduct, severity, status, assetName, name; workstation assetStatus, name, agentLastReportedIp, s1SiteName, os"
+  description: "User-endpoint alert density by country and site versus active workstation inventory. Native EDR/EPP drives rankings; Custom STAR is isolated so chatty rules cannot inflate risk scores. Cloud and Identity products excluded."
+  usecase_type: "Security | Operational"
+  usecase_action: "Dashboard | Trending and Analysis"
+  tags: "sentinelone, endpoint, alerts, country, density, edr, epp, star"
+  version: latest
