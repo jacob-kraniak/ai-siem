@@ -1,7 +1,7 @@
 {
   "configType": "TABBED",
   "duration": "7 days",
-  "description": "SET THE DATA SELECTOR TO 'All Data' before using this dashboard. User-endpoint alert density by country and site, compared to active workstation inventory. Country and site rankings use Native EDR/EPP alerts only; Custom STAR alerts are isolated on their own tab so a chatty rule cannot inflate risk rankings. Cloud and Identity products are excluded.",
+  "description": "SET THE DATA SELECTOR TO 'All Data' before using this dashboard. Native EDR/EPP endpoint alert density by site-derived region/country (Site Name = REGION-CC, e.g. AM-US, EMEA-UK) versus active workstation inventory. Custom STAR is isolated so chatty rules cannot inflate rankings. Cloud and Identity products are excluded. Country is NOT derived from IP (VPN egress makes geo unreliable).",
   "options": {
     "layout": {
       "fixed": 1
@@ -14,158 +14,86 @@
         {
           "title": "How to read this tab",
           "graphStyle": "markdown",
-          "markdown": "**SET THE DATA SELECTOR TO All Data** (top-left). XDR mode breaks every `| datasource` panel.\n\n**Rankings on this tab use Native endpoint alerts only** (`detectionProduct` in `EDR`, `EPP`). Custom STAR alerts are on the **Custom STAR** tab and do not feed these scores.\n\n**Country** is derived from each workstation's non-RFC1918 `agentLastReportedIp` via `geo_ip_country`. Private-only agents are omitted from country panels (they still appear under Sites & Endpoints).\n\n**alerts_per_asset** = native alerts in the picker window / active workstations geo-mapped to that country. Higher is denser risk relative to footprint, not raw volume.\n\n0 on a KPI is a valid posture when no native endpoint alerts exist in-window.",
-          "layout": {
-            "w": 60,
-            "h": 10,
-            "x": 0,
-            "y": 0
-          }
+          "markdown": "**SET THE DATA SELECTOR TO All Data** (top-left).\n\n**Rankings use Native EDR/EPP only.** Custom STAR is on its own tab and does not feed these scores.\n\n**Region / country** come from the site naming schema on workstations: `s1SiteName` = `<regionID>-<countryID>` (e.g. `AM-US`, `EMEA-UK`, `JTK-JP`). IP geolocation is not used (VPN gateways skew egress country).\n\n**alerts_per_asset** = native alerts in the time picker / active workstations in that country. Sites that do not match `REGION-CC` are omitted from country panels (they still appear under Sites).\n\n0 on a KPI is a valid posture.",
+          "layout": { "w": 60, "h": 9, "x": 0, "y": 0 }
         },
         {
           "title": "Native endpoint alerts (EDR+EPP)",
           "graphStyle": "number",
           "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n| group count=count()\n| limit 1",
-          "options": {
-            "format": "commas"
-          },
-          "sparklineConfig": {
-            "enabled": true
-          },
+          "options": { "format": "commas" },
+          "sparklineConfig": { "enabled": true },
           "trendConfig": {
             "enabled": true,
             "upwardsMeaning": "NEGATIVE",
             "indicators": {
-              "arrow": {
-                "enabled": true
-              },
-              "number": {
-                "enabled": true,
-                "calculationType": "PERCENTAGE"
-              }
+              "arrow": { "enabled": true },
+              "number": { "enabled": true, "calculationType": "PERCENTAGE" }
             }
           },
-          "layout": {
-            "w": 15,
-            "h": 10,
-            "x": 0,
-            "y": 10
-          }
+          "layout": { "w": 15, "h": 10, "x": 0, "y": 9 }
         },
         {
           "title": "Native high or critical alerts",
           "graphStyle": "number",
           "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP') and severity in ('CRITICAL', 'HIGH'))\n| group count=count()\n| limit 1",
-          "options": {
-            "format": "commas"
-          },
-          "sparklineConfig": {
-            "enabled": true
-          },
+          "options": { "format": "commas" },
+          "sparklineConfig": { "enabled": true },
           "trendConfig": {
             "enabled": true,
             "upwardsMeaning": "NEGATIVE",
             "indicators": {
-              "arrow": {
-                "enabled": true
-              },
-              "number": {
-                "enabled": true,
-                "calculationType": "PERCENTAGE"
-              }
+              "arrow": { "enabled": true },
+              "number": { "enabled": true, "calculationType": "PERCENTAGE" }
             }
           },
-          "layout": {
-            "w": 15,
-            "h": 10,
-            "x": 15,
-            "y": 10
-          }
+          "layout": { "w": 15, "h": 10, "x": 15, "y": 9 }
         },
         {
           "title": "Active workstations (inventory)",
           "graphStyle": "number",
           "query": "| datasource assets from 'workstation'\n| filter assetStatus = 'Active'\n| group n=count() by name\n| group count=count()\n| limit 1",
-          "options": {
-            "format": "commas"
-          },
-          "layout": {
-            "w": 15,
-            "h": 10,
-            "x": 30,
-            "y": 10
-          }
+          "options": { "format": "commas" },
+          "layout": { "w": 15, "h": 10, "x": 30, "y": 9 }
         },
         {
           "title": "Custom STAR alerts (not in rankings)",
           "graphStyle": "number",
           "query": "| datasource alerts where (detectionProduct = 'STAR')\n| group count=count()\n| limit 1",
-          "options": {
-            "format": "commas"
-          },
-          "sparklineConfig": {
-            "enabled": true
-          },
+          "options": { "format": "commas" },
+          "sparklineConfig": { "enabled": true },
           "trendConfig": {
             "enabled": true,
             "upwardsMeaning": "NEGATIVE",
             "indicators": {
-              "arrow": {
-                "enabled": true
-              },
-              "number": {
-                "enabled": true,
-                "calculationType": "PERCENTAGE"
-              }
+              "arrow": { "enabled": true },
+              "number": { "enabled": true, "calculationType": "PERCENTAGE" }
             }
           },
-          "layout": {
-            "w": 15,
-            "h": 10,
-            "x": 45,
-            "y": 10
-          }
+          "layout": { "w": 15, "h": 10, "x": 45, "y": 9 }
         },
         {
           "title": "Countries by native alerts per asset",
           "graphStyle": "",
           "showBarsColumn": "true",
-          "query": "| left join\nal = (\n  | datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n  | filter assetName = *\n  | group alert_count=count(), high_crit=count(severity in ('CRITICAL', 'HIGH')) by assetName\n),\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND agentLastReportedIp = *\n  | filter !(net_rfc1918(agentLastReportedIp))\n  | let country = geo_ip_country(agentLastReportedIp)\n  | filter country = * AND !(country in ('unknown', 'Reserved', ''))\n  | columns assetName=name, country, site=s1SiteName\n)\non al.assetName = ws.assetName\n| group alert_count=sum(alert_count), high_crit=sum(high_crit), asset_count=count() by country\n| let alerts_per_asset = alert_count / asset_count\n| sort -alerts_per_asset, -high_crit\n| columns country, alert_count, high_crit, asset_count, alerts_per_asset\n| limit 25",
-          "layout": {
-            "w": 40,
-            "h": 22,
-            "x": 0,
-            "y": 20
-          }
+          "query": "| left join\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND s1SiteName = *\n  | parse \"$region$-$country$\" from s1SiteName\n  | filter region = * AND country = *\n  | columns assetName=name, site=s1SiteName, region, country\n),\nal = (\n  | datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n  | filter assetName = *\n  | group alert_count=count(), high_crit=count(severity in ('CRITICAL', 'HIGH')) by assetName\n)\non ws.assetName = al.assetName\n| let alert_count = (alert_count = * ? alert_count : 0)\n| let high_crit = (high_crit = * ? high_crit : 0)\n| group alert_count=sum(alert_count), high_crit=sum(high_crit), asset_count=count() by country, region\n| let alerts_per_asset = alert_count / asset_count\n| sort -alerts_per_asset, -high_crit\n| columns country, region, alert_count, high_crit, asset_count, alerts_per_asset\n| limit 25",
+          "layout": { "w": 40, "h": 22, "x": 0, "y": 19 }
         },
         {
           "title": "Native alerts by severity",
           "graphStyle": "donut",
           "maxPieSlices": 6,
           "dataLabelType": "VALUE",
-          "totalNumberConfig": {
-            "enabled": true
-          },
+          "totalNumberConfig": { "enabled": true },
           "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n| group count=count() by severity\n| sort -count\n| limit 10",
-          "layout": {
-            "w": 20,
-            "h": 22,
-            "x": 40,
-            "y": 20
-          }
+          "layout": { "w": 20, "h": 22, "x": 40, "y": 19 }
         },
         {
-          "title": "Top countries by native high/critical volume",
-          "graphStyle": "stacked_bar",
-          "xAxis": "grouped_data",
-          "yScale": "linear",
-          "query": "| left join\nal = (\n  | datasource alerts where (detectionProduct in ('EDR', 'EPP') and severity in ('CRITICAL', 'HIGH'))\n  | filter assetName = *\n  | group alert_count=count() by assetName, severity\n),\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND agentLastReportedIp = *\n  | filter !(net_rfc1918(agentLastReportedIp))\n  | let country = geo_ip_country(agentLastReportedIp)\n  | filter country = * AND !(country in ('unknown', 'Reserved', ''))\n  | columns assetName=name, country\n)\non al.assetName = ws.assetName\n| group count=sum(alert_count) by country, severity\n| sort -count\n| limit 40",
-          "layout": {
-            "w": 60,
-            "h": 18,
-            "x": 0,
-            "y": 42
-          }
+          "title": "Regions by native alerts per asset",
+          "graphStyle": "",
+          "showBarsColumn": "true",
+          "query": "| left join\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND s1SiteName = *\n  | parse \"$region$-$country$\" from s1SiteName\n  | filter region = * AND country = *\n  | columns assetName=name, region\n),\nal = (\n  | datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n  | filter assetName = *\n  | group alert_count=count(), high_crit=count(severity in ('CRITICAL', 'HIGH')) by assetName\n)\non ws.assetName = al.assetName\n| let alert_count = (alert_count = * ? alert_count : 0)\n| let high_crit = (high_crit = * ? high_crit : 0)\n| group alert_count=sum(alert_count), high_crit=sum(high_crit), asset_count=count() by region\n| let alerts_per_asset = alert_count / asset_count\n| sort -alerts_per_asset, -high_crit\n| columns region, alert_count, high_crit, asset_count, alerts_per_asset\n| limit 25",
+          "layout": { "w": 60, "h": 16, "x": 0, "y": 41 }
         }
       ]
     },
@@ -175,76 +103,38 @@
         {
           "title": "Site and endpoint density (Native only)",
           "graphStyle": "markdown",
-          "markdown": "Per-site and per-endpoint views use **Native EDR/EPP only**. Custom STAR volume is excluded here so a site with a noisy scheduled rule does not look riskier than a site with real endpoint detections.\n\n**Asset counts** are active workstations from `| datasource assets from 'workstation'` (current inventory; not clipped by the time picker).\n\n**Alert counts** are clipped by the dashboard time range.",
-          "layout": {
-            "w": 60,
-            "h": 8,
-            "x": 0,
-            "y": 0
-          }
+          "markdown": "Per-site and per-endpoint views use **Native EDR/EPP only**. Custom STAR volume is excluded from rankings.\n\nSite names follow `<regionID>-<countryID>`. Asset counts are active workstations (inventory snapshot). Alert counts follow the dashboard time range.",
+          "layout": { "w": 60, "h": 7, "x": 0, "y": 0 }
         },
         {
           "title": "Sites by native alerts per asset",
           "graphStyle": "",
           "showBarsColumn": "true",
-          "query": "| left join\nal = (\n  | datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n  | filter assetName = *\n  | group alert_count=count(), high_crit=count(severity in ('CRITICAL', 'HIGH')) by assetName\n),\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND s1SiteName = *\n  | columns assetName=name, site=s1SiteName\n)\non al.assetName = ws.assetName\n| group alert_count=sum(alert_count), high_crit=sum(high_crit), asset_count=count() by site\n| let alerts_per_asset = alert_count / asset_count\n| sort -alerts_per_asset, -high_crit\n| columns site, alert_count, high_crit, asset_count, alerts_per_asset\n| limit 25",
-          "layout": {
-            "w": 60,
-            "h": 20,
-            "x": 0,
-            "y": 8
-          }
+          "query": "| left join\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND s1SiteName = *\n  | parse \"$region$-$country$\" from s1SiteName\n  | columns assetName=name, site=s1SiteName, region, country\n),\nal = (\n  | datasource alerts where (detectionProduct in ('EDR', 'EPP'))\n  | filter assetName = *\n  | group alert_count=count(), high_crit=count(severity in ('CRITICAL', 'HIGH')) by assetName\n)\non ws.assetName = al.assetName\n| let alert_count = (alert_count = * ? alert_count : 0)\n| let high_crit = (high_crit = * ? high_crit : 0)\n| group alert_count=sum(alert_count), high_crit=sum(high_crit), asset_count=count() by site, region, country\n| let alerts_per_asset = alert_count / asset_count\n| sort -alerts_per_asset, -high_crit\n| columns site, region, country, alert_count, high_crit, asset_count, alerts_per_asset\n| limit 40",
+          "layout": { "w": 60, "h": 20, "x": 0, "y": 7 }
         },
         {
           "title": "Noisiest endpoints (native high/critical)",
           "graphStyle": "",
           "showBarsColumn": "true",
           "query": "| left join\nal = (\n  | datasource alerts where (detectionProduct in ('EDR', 'EPP') and severity in ('CRITICAL', 'HIGH'))\n  | filter assetName = *\n  | group alert_count=count(), critical=count(severity == 'CRITICAL'), high=count(severity == 'HIGH') by assetName\n),\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = *\n  | columns assetName=name, site=s1SiteName, os=os\n)\non al.assetName = ws.assetName\n| sort -alert_count, -critical\n| columns assetName, site, os, alert_count, critical, high\n| limit 25",
-          "layout": {
-            "w": 35,
-            "h": 20,
-            "x": 0,
-            "y": 28
-          }
+          "layout": { "w": 35, "h": 20, "x": 0, "y": 27 }
         },
         {
           "title": "Native open queue (NEW + IN_PROGRESS)",
           "graphStyle": "donut",
           "maxPieSlices": 6,
           "dataLabelType": "VALUE",
-          "totalNumberConfig": {
-            "enabled": true
-          },
+          "totalNumberConfig": { "enabled": true },
           "query": "| datasource alerts where (detectionProduct in ('EDR', 'EPP') and status in ('NEW', 'IN_PROGRESS'))\n| group count=count() by severity\n| sort -count\n| limit 10",
-          "layout": {
-            "w": 25,
-            "h": 20,
-            "x": 35,
-            "y": 28
-          }
+          "layout": { "w": 25, "h": 20, "x": 35, "y": 27 }
         },
         {
-          "title": "Native vs Custom share by site (context only)",
-          "graphStyle": "markdown",
-          "markdown": "The table below is **diagnostic**: it shows how much of each site's alert volume is Custom STAR versus Native. Use it to spot STAR skew; do **not** treat total alerts as the risk ranking (that lives in the Native columns and on Country Risk).",
-          "layout": {
-            "w": 60,
-            "h": 6,
-            "x": 0,
-            "y": 48
-          }
-        },
-        {
-          "title": "Per-site native vs STAR alert counts",
+          "title": "Per-site native vs STAR (diagnostic)",
           "graphStyle": "",
           "showBarsColumn": "true",
-          "query": "| left join\nal = (\n  | datasource alerts where (detectionProduct in ('EDR', 'EPP', 'STAR'))\n  | filter assetName = *\n  | group native=count(detectionProduct in ('EDR', 'EPP')), star=count(detectionProduct == 'STAR'), total=count() by assetName\n),\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND s1SiteName = *\n  | columns assetName=name, site=s1SiteName\n)\non al.assetName = ws.assetName\n| group native=sum(native), star=sum(star), total=sum(total), asset_count=count() by site\n| let star_share = total > 0 ? star / total : 0\n| let native_per_asset = native / asset_count\n| sort -star_share, -native\n| columns site, native, star, total, asset_count, native_per_asset, star_share\n| limit 25",
-          "layout": {
-            "w": 60,
-            "h": 20,
-            "x": 0,
-            "y": 54
-          }
+          "query": "| left join\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND s1SiteName = *\n  | columns assetName=name, site=s1SiteName\n),\nal = (\n  | datasource alerts where (detectionProduct in ('EDR', 'EPP', 'STAR'))\n  | filter assetName = *\n  | group native=count(detectionProduct in ('EDR', 'EPP')), star=count(detectionProduct == 'STAR'), total=count() by assetName\n)\non ws.assetName = al.assetName\n| let native = (native = * ? native : 0)\n| let star = (star = * ? star : 0)\n| let total = (total = * ? total : 0)\n| group native=sum(native), star=sum(star), total=sum(total), asset_count=count() by site\n| let star_share = total > 0 ? star / total : 0\n| let native_per_asset = native / asset_count\n| sort -star_share, -native\n| columns site, native, star, total, asset_count, native_per_asset, star_share\n| limit 40",
+          "layout": { "w": 60, "h": 18, "x": 0, "y": 47 }
         }
       ]
     },
@@ -254,111 +144,61 @@
         {
           "title": "Custom STAR is excluded from risk rankings",
           "graphStyle": "markdown",
-          "markdown": "This tab isolates **Custom STAR** (`detectionProduct = 'STAR'`) so a rule that fires every few minutes is visible as noise, not as country/site risk.\n\nCountry Risk and Sites & Endpoints rankings intentionally omit STAR. Tune or suppress chatty rules here; only promote volume into risk views after the rule is trusted.\n\n0 STAR alerts is a valid posture.",
-          "layout": {
-            "w": 60,
-            "h": 8,
-            "x": 0,
-            "y": 0
-          }
+          "markdown": "Isolates **Custom STAR** (`detectionProduct = 'STAR'`). A rule that fires every few minutes shows up here as noise, not as country/site risk.\n\n0 STAR alerts is a valid posture.",
+          "layout": { "w": 60, "h": 7, "x": 0, "y": 0 }
         },
         {
           "title": "STAR alerts in window",
           "graphStyle": "number",
           "query": "| datasource alerts where (detectionProduct = 'STAR')\n| group count=count()\n| limit 1",
-          "options": {
-            "format": "commas"
-          },
-          "sparklineConfig": {
-            "enabled": true
-          },
+          "options": { "format": "commas" },
+          "sparklineConfig": { "enabled": true },
           "trendConfig": {
             "enabled": true,
             "upwardsMeaning": "NEGATIVE",
             "indicators": {
-              "arrow": {
-                "enabled": true
-              },
-              "number": {
-                "enabled": true,
-                "calculationType": "PERCENTAGE"
-              }
+              "arrow": { "enabled": true },
+              "number": { "enabled": true, "calculationType": "PERCENTAGE" }
             }
           },
-          "layout": {
-            "w": 20,
-            "h": 10,
-            "x": 0,
-            "y": 8
-          }
+          "layout": { "w": 20, "h": 10, "x": 0, "y": 7 }
         },
         {
           "title": "STAR high or critical",
           "graphStyle": "number",
           "query": "| datasource alerts where (detectionProduct = 'STAR' and severity in ('CRITICAL', 'HIGH'))\n| group count=count()\n| limit 1",
-          "options": {
-            "format": "commas"
-          },
-          "layout": {
-            "w": 20,
-            "h": 10,
-            "x": 20,
-            "y": 8
-          }
+          "options": { "format": "commas" },
+          "layout": { "w": 20, "h": 10, "x": 20, "y": 7 }
         },
         {
           "title": "Distinct STAR alert names",
           "graphStyle": "number",
           "query": "| datasource alerts where (detectionProduct = 'STAR')\n| group n=count() by name\n| group count=count()\n| limit 1",
-          "options": {
-            "format": "commas"
-          },
-          "layout": {
-            "w": 20,
-            "h": 10,
-            "x": 40,
-            "y": 8
-          }
+          "options": { "format": "commas" },
+          "layout": { "w": 20, "h": 10, "x": 40, "y": 7 }
         },
         {
           "title": "Noisiest STAR rules (by alert name)",
           "graphStyle": "",
           "showBarsColumn": "true",
-          "query": "| datasource alerts where (detectionProduct = 'STAR')\n| filter name = *\n| group alerts=count(), high_crit=count(severity in ('CRITICAL', 'HIGH')) by name, assetName\n| group alerts=sum(alerts), high_crit=sum(high_crit), endpoints=count() by name\n| sort -alerts\n| columns name, alerts, high_crit, endpoints\n| limit 25",
-          "layout": {
-            "w": 35,
-            "h": 22,
-            "x": 0,
-            "y": 18
-          }
+          "query": "| datasource alerts where (detectionProduct = 'STAR')\n| filter name = *\n| group alert_count=count(), high_crit=count(severity in ('CRITICAL', 'HIGH')) by name, assetName\n| group alert_count=sum(alert_count), high_crit=sum(high_crit), endpoints=count() by name\n| sort -alert_count\n| columns name, alert_count, high_crit, endpoints\n| limit 25",
+          "layout": { "w": 35, "h": 22, "x": 0, "y": 17 }
         },
         {
           "title": "STAR alerts by severity",
           "graphStyle": "donut",
           "maxPieSlices": 6,
           "dataLabelType": "PERCENTAGE",
-          "totalNumberConfig": {
-            "enabled": true
-          },
+          "totalNumberConfig": { "enabled": true },
           "query": "| datasource alerts where (detectionProduct = 'STAR')\n| group count=count() by severity\n| sort -count\n| limit 10",
-          "layout": {
-            "w": 25,
-            "h": 22,
-            "x": 35,
-            "y": 18
-          }
+          "layout": { "w": 25, "h": 22, "x": 35, "y": 17 }
         },
         {
           "title": "Sites most skewed by STAR volume",
           "graphStyle": "",
           "showBarsColumn": "true",
-          "query": "| left join\nal = (\n  | datasource alerts where (detectionProduct = 'STAR')\n  | filter assetName = *\n  | group star=count() by assetName\n),\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND s1SiteName = *\n  | columns assetName=name, site=s1SiteName\n)\non al.assetName = ws.assetName\n| group star=sum(star), asset_count=count() by site\n| let star_per_asset = star / asset_count\n| sort -star_per_asset, -star\n| columns site, star, asset_count, star_per_asset\n| limit 25",
-          "layout": {
-            "w": 60,
-            "h": 20,
-            "x": 0,
-            "y": 40
-          }
+          "query": "| left join\nws = (\n  | datasource assets from 'workstation'\n  | filter assetStatus = 'Active' AND name = * AND s1SiteName = *\n  | columns assetName=name, site=s1SiteName\n),\nal = (\n  | datasource alerts where (detectionProduct = 'STAR')\n  | filter assetName = *\n  | group star=count() by assetName\n)\non ws.assetName = al.assetName\n| let star = (star = * ? star : 0)\n| group star=sum(star), asset_count=count() by site\n| let star_per_asset = star / asset_count\n| sort -star_per_asset, -star\n| columns site, star, asset_count, star_per_asset\n| limit 40",
+          "layout": { "w": 60, "h": 18, "x": 0, "y": 39 }
         }
       ]
     }
