@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - DIRTYWRAP CVE-2026-145930 discovery pack
+
+- Community query pack under `queries/community/audit/DIRTYWRAP_Lookup/` with a read-only RemoteOps Linux discovery script and `metadata.yaml` for CVE-2026-145930 (DIRTYWRAP / kTLS) exposure indicators.
+
 ### Added - Hyperautomation workflow knowledge agent package
 
 - Agent Builder proof-of-concept package under `copilot-knowledge-poc/` for scoping new Hyperautomation workflows from repository documentation. Knowledge files are a snapshot and do not call the SentinelOne console.
