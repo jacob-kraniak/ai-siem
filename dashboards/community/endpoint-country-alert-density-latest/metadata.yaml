@@ -1,7 +1,7 @@
 metadata_details:
   data_dependencies: "| datasource alerts (detectionProduct EDR/EPP/STAR); | datasource assets from 'workstation' (s1SiteName REGION-CC schema, name, assetStatus, os)"
   required_fields: "detectionProduct, severity, status, assetName, name; workstation assetStatus, name, s1SiteName, os"
-  description: "Native EDR/EPP endpoint alert density by site-derived region/country (Site Name = REGION-CC) versus workstation inventory, plus Alerts overview facets matching the Unified Alerts pane (status, severity, classification, analystVerdict, mitigationResult, analyticsName). Custom STAR isolated from rankings."
+  description: "Native EDR/EPP endpoint alert density by site-derived region and mapped country name (Site Name = REGION-CC) versus workstation inventory. Country code to name mapping stays inside queries. Non-country sites ABZ4068, Critical Assets, and Test are excluded from geographic panels. Country and region rankings are stacked columns of alerts per endpoint by severity. Analyst verdict is collapsed to True Positive, False Positive, and Undefined. STAR share is a percentage. Custom STAR is isolated from rankings."
   usecase_type: "Security | Operational"
   usecase_action: "Dashboard | Trending and Analysis"
   tags: "sentinelone, endpoint, alerts, country, region, site, density, edr, epp, star, verdict"
